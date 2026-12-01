@@ -36,6 +36,19 @@ spec:
           image: postgres:16
           ports:
             - containerPort: 5432
+          # Checks that the database accepts connections.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           env:
             # Stores the database files in a subfolder, because the volume root
             # may contain a "lost+found" folder that PostgreSQL rejects.

@@ -1,0 +1,79 @@
+# Runs the FastAPI document pipeline app. Database settings come from the
+# "postgres-secret" Secret and the "postgres" Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: document-pipeline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: document-pipeline
+  template:
+    metadata:
+      labels:
+        app: document-pipeline
+    spec:
+      # Stops Kubernetes from adding POSTGRES_PORT=tcp://... variables for the
+      # "postgres" Service, which would override the port setting below.
+      enableServiceLinks: false
+      containers:
+        - name: document-pipeline
+          image: tbellegue/document-pipeline:db
+          ports:
+            - containerPort: 8000
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_DB
+          # Kubernetes sends traffic only to pods that pass the readiness check.
+          # It restarts a pod that fails the liveness check.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # requests: the amount reserved for scheduling. limits: the maximum
+          # the container may use.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: document-pipeline
+spec:
+  type: ClusterIP
+  selector:
+    app: document-pipeline
+  ports:
+    - port: 8000
+      targetPort: 8000
