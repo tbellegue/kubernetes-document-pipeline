@@ -1,3 +1,15 @@
+# Storage that survives pod restarts. The database files are kept on this claim.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
 # Runs one PostgreSQL database container. The username, password, and database
 # name are read from a Secret named "postgres-secret", which must exist in the
 # cluster before this Deployment starts. No passwords are stored in this file.
@@ -7,6 +19,10 @@ metadata:
   name: postgres
 spec:
   replicas: 1
+  # Recreate stops the old pod before starting a new one, so two pods never
+  # use the same data volume at once.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: postgres
@@ -21,6 +37,10 @@ spec:
           ports:
             - containerPort: 5432
           env:
+            # Stores the database files in a subfolder, because the volume root
+            # may contain a "lost+found" folder that PostgreSQL rejects.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -36,6 +56,13 @@ spec:
                 secretKeyRef:
                   name: postgres-secret
                   key: POSTGRES_DB
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-data
 ---
 # Gives the database a stable name ("postgres") and port (5432) that other pods
 # in the cluster can connect to. ClusterIP means it is only reachable from
