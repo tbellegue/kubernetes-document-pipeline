@@ -34,7 +34,7 @@ client -> gateway -> preprocessing
 | `postgres` | Deployment, ClusterIP Service, PVC | Separate database pod. Credentials come from the `postgres-secret` Secret. |
 | `pipeline-config` | ConfigMap | Service URLs used by the gateway. |
 
-All application services use the same image (`tbellegue/document-pipeline`) with a different start command. Every Deployment has readiness and liveness probes on `/health` and CPU/memory requests and limits.
+All application services use the same image (`tbellegue/document-pipeline`) with a different start command. Each application service has readiness and liveness probes on `/health`. PostgreSQL has a readiness probe. Every container has CPU/memory limits.
 
 Design change from Deliverable 1: results are stored in a separate PostgreSQL pod instead of JSON files, based on instructor feedback.
 
@@ -142,6 +142,7 @@ I used AI tools during this project, as the course allows: GitHub Copilot Chat i
 **What AI helped with**
 - Drafting the FastAPI services, text-analysis functions and pytest tests
 - Drafting the Kubernetes manifests and the Dockerfile
+- Writing the code comments and docstrings
 - Explaining errors while I debugged
 
 **What I did myself**
