@@ -66,3 +66,31 @@ def top_words(text: str, n: int = 5) -> list[tuple[str, int]]:
     counts = Counter(_extract_words(text))
     ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return ranked[:n]
+
+
+_POSITIVE_WORDS = frozenset({
+    "good", "great", "excellent", "happy", "love", "wonderful", "amazing",
+    "best", "fantastic", "nice", "awesome", "like", "enjoy", "positive",
+})
+_NEGATIVE_WORDS = frozenset({
+    "bad", "terrible", "awful", "sad", "hate", "horrible", "worst",
+    "poor", "angry", "dislike", "negative", "boring", "ugly", "fail",
+})
+
+
+def sentiment(text: str) -> str:
+    """
+    Return "positive", "negative" or "neutral" using a small word list.
+
+    The label depends on whether the text has more positive or more negative
+    words; equal counts (including none) give "neutral".
+    """
+    words = _extract_words(text)
+    score = sum(w in _POSITIVE_WORDS for w in words) - sum(
+        w in _NEGATIVE_WORDS for w in words
+    )
+    if score > 0:
+        return "positive"
+    if score < 0:
+        return "negative"
+    return "neutral"

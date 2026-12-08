@@ -16,7 +16,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: gateway
-          image: tbellegue/document-pipeline:pipeline
+          image: tbellegue/document-pipeline:sentiment
           command: ["uvicorn", "app.services.gateway:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - containerPort: 8000

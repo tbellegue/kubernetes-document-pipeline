@@ -22,6 +22,7 @@ class StoreRequest(BaseModel):
     sentence_count: int
     unique_word_count: int
     top_words: list[tuple[str, int]]
+    sentiment: str = "neutral"
 
 
 @app.get("/health")

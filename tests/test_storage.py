@@ -74,4 +74,4 @@ def test_save_result_inserts_row_and_returns_id(monkeypatch: pytest.MonkeyPatch)
     assert result_id == 7
     sql, params = conn.execute.call_args.args
     assert "INSERT INTO analysis_results" in sql
-    assert params == (3, 11, 1, 2, '[["hi", 2], ["there", 1]]')
+    assert params == (3, 11, 1, 2, '[["hi", 2], ["there", 1]]', "neutral")

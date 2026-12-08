@@ -20,7 +20,7 @@ spec:
           emptyDir: {}
       containers:
         - name: analysis
-          image: tbellegue/document-pipeline:pipeline
+          image: tbellegue/document-pipeline:sentiment
           command: ["uvicorn", "app.services.analysis:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - containerPort: 8000

@@ -2,6 +2,7 @@ from app.processing import (
     character_count,
     normalize_text,
     sentence_count,
+    sentiment,
     top_words,
     unique_word_count,
     word_count,
@@ -117,3 +118,16 @@ def test_top_words_empty_string():
 def test_top_words_non_positive_n():
     assert top_words("a a b", n=0) == []
     assert top_words("a a b", n=-1) == []
+
+
+def test_sentiment_positive():
+    assert sentiment("I love this, it is great") == "positive"
+
+
+def test_sentiment_negative():
+    assert sentiment("This is terrible and I hate it") == "negative"
+
+
+def test_sentiment_neutral_for_tie_or_no_matches():
+    assert sentiment("good bad") == "neutral"
+    assert sentiment("") == "neutral"

@@ -21,6 +21,7 @@ def test_preprocessing_rejects_empty_text():
 def test_analysis_returns_stats():
     body = TestClient(analysis_app).post("/analyze", json={"text": "Hello world. Hello again."}).json()
     assert body["word_count"] == 4
+    assert body["sentiment"] == "neutral"
     assert body["top_words"][0] == ["hello", 2]
 
 

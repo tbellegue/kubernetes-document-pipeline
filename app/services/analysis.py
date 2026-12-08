@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.processing import (
     character_count,
     sentence_count,
+    sentiment,
     top_words,
     unique_word_count,
     word_count,
@@ -40,6 +41,7 @@ def analyze(request: AnalysisRequest) -> dict:
         "sentence_count": sentence_count(request.text),
         "unique_word_count": unique_word_count(request.text),
         "top_words": top_words(request.text),
+        "sentiment": sentiment(request.text),
     }
     logger.info(
         "pod=%s analyzed words=%d",

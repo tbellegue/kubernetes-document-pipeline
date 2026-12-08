@@ -16,10 +16,17 @@ CREATE TABLE IF NOT EXISTS analysis_results (
 )
 """
 
+# Adds the column to tables created before sentiment existed.
+ADD_SENTIMENT_SQL = """
+ALTER TABLE analysis_results
+    ADD COLUMN IF NOT EXISTS sentiment TEXT NOT NULL DEFAULT 'neutral'
+"""
+
 INSERT_RESULT_SQL = """
 INSERT INTO analysis_results
-    (word_count, character_count, sentence_count, unique_word_count, top_words)
-VALUES (%s, %s, %s, %s, %s)
+    (word_count, character_count, sentence_count, unique_word_count, top_words,
+     sentiment)
+VALUES (%s, %s, %s, %s, %s, %s)
 RETURNING id
 """
 
@@ -46,6 +53,7 @@ def init_db() -> None:
     # Using the connection as a context manager commits on success and closes it.
     with get_connection() as conn:
         conn.execute(CREATE_TABLE_SQL)
+        conn.execute(ADD_SENTIMENT_SQL)
 
 
 def save_result(result: dict[str, Any]) -> int:
@@ -63,6 +71,7 @@ def save_result(result: dict[str, Any]) -> int:
                 result["sentence_count"],
                 result["unique_word_count"],
                 json.dumps(result["top_words"]),
+                result.get("sentiment", "neutral"),
             ),
         ).fetchone()
     return row[0]
