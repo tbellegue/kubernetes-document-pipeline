@@ -142,15 +142,15 @@ I used AI tools during this project, as the course allows: GitHub Copilot Chat i
 **What AI helped with**
 - Drafting the FastAPI services, text-analysis functions and pytest tests
 - Drafting the Kubernetes manifests and the Dockerfile
-- Suggesting `kubectl` commands and explaining errors while I debugged
+- Explaining errors while I debugged
 
 **What I did myself**
 - Designed the project and wrote the Deliverable 1 report
 - Created the Dockerfile in my repo, and built and pushed the `linux/amd64` images from my Apple Silicon Mac with `docker buildx`
-- Reserved the FABRIC slices and ran the RKE2 cluster
+- Reserved the FABRIC slices and ran the RKE2 cluster. This took a fair amount of troubleshooting in the RKE2 Jupyter notebook, including repeatedly excluding hosts (such as TACC) from the slice request
 - Deployed every component, ran each command, and verified the results on the cluster
 - Debugged the problems listed above
 - Decided on the PostgreSQL database (instructor feedback) and the four-service split
-- Reviewed, tested and committed the code, and I can explain how each part works
+- Reviewed, tested and committed the code
 
 AI-generated output was run and checked by me before I committed it.
