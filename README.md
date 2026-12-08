@@ -2,11 +2,11 @@
 
 ## Project Overview
 
-This project will design and implement a scalable document processing and analysis pipeline deployed on Kubernetes.
+This project is a scalable document processing and analysis pipeline deployed on Kubernetes.
 
-Users will submit text documents through an application programming interface (API). Documents will move through separate services for preprocessing, analysis, and storage. The analysis service will extract characteristics such as word count, sentence count, frequently occurring words, and basic sentiment.
+Users submit text documents through an application programming interface (API). Documents move through separate services for preprocessing, analysis, and storage. The analysis service extracts characteristics such as word count, sentence count, frequently occurring words, and basic sentiment.
 
-The project will demonstrate cloud-native concepts including:
+The project demonstrates cloud-native concepts including:
 
 - Multi-pod application architecture
 - Multi-container pods using a sidecar container
@@ -19,84 +19,138 @@ The project will demonstrate cloud-native concepts including:
 
 ## Architecture
 
-The proposed pipeline consists of four primary application components:
+```
+client -> gateway -> preprocessing
+                  -> analysis (3 replicas, each with a log sidecar)
+                  -> storage -> PostgreSQL (PersistentVolumeClaim)
+```
 
-1. API Gateway
-2. Document Preprocessing Service
-3. Document Analysis Service
-4. Storage Service
+| Component | Kubernetes resources | Purpose |
+|---|---|---|
+| `gateway` | Deployment, ClusterIP Service | Entry point. `POST /analyze` calls the other services in order. |
+| `preprocessing` | Deployment, ClusterIP Service | Normalizes whitespace in submitted text. |
+| `analysis` | Deployment (3 replicas), ClusterIP Service | Word, character, sentence and unique-word counts, top words, and sentiment. Each pod has a `log-sidecar` (busybox) container that streams the shared log file. |
+| `storage` | Deployment, ClusterIP Service | Saves each result in PostgreSQL. |
+| `postgres` | Deployment, ClusterIP Service, PVC | Separate database pod. Credentials come from the `postgres-secret` Secret. |
+| `pipeline-config` | ConfigMap | Service URLs used by the gateway. |
 
-The API Gateway will serve as the application's external entry point, while the remaining components will communicate internally through Kubernetes Services.
+All application services use the same image (`tbellegue/document-pipeline`) with a different start command. Every Deployment has readiness and liveness probes on `/health` and CPU/memory requests and limits.
+
+Design change from Deliverable 1: results are stored in a separate PostgreSQL pod instead of JSON files, based on instructor feedback.
+
+### Repository layout
+
+- `app/processing.py`: text analysis functions
+- `app/storage.py`: PostgreSQL access
+- `app/services/`: gateway, preprocessing, analysis and storage services
+- `app/main.py`: original single-app version, kept for local development
+- `k8s/`: Kubernetes manifests
+- `tests/`: pytest tests
+- `Dockerfile`: container image
 
 ## Documentation
 
 The technical report for Project Deliverable 1 is included in this repository.
 
-## Milestone 1: Local Development Setup (macOS Apple Silicon)
+## Run locally
 
-This milestone sets up a minimal FastAPI starter app with tests.
-
-### Prerequisites
-
-- macOS (Apple Silicon / M-chip)
-- Python 3.11+
-- Git
-
-Check versions:
-
-```bash
-python3 --version
-git --version
-```
-
-### Clone the repository
-
-```bash
-git clone https://github.com/tbellegue/kubernetes-document-pipeline.git
-cd kubernetes-document-pipeline
-```
-
-### Create and activate a virtual environment
+Requires Python 3.11+. On macOS:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-```
-
-You should now see `(.venv)` in your terminal prompt.
-
-### Install dependencies
-
-```bash
-python -m pip install --upgrade pip
 pip install -r requirements.txt
+pytest -q
 ```
 
-### Run the app
+The single-app version needs a PostgreSQL instance and the `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` environment variables:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-App endpoints:
+Swagger docs are at http://127.0.0.1:8000/docs. A `TestClient` deprecation warning during tests is harmless.
 
-- Root: http://127.0.0.1:8000/
-- Health: http://127.0.0.1:8000/health
-- Swagger docs: http://127.0.0.1:8000/docs
+## Build the image
 
-Stop the server with `Ctrl + C`.
-
-### Run tests
+The cluster nodes are x86, so build for `linux/amd64` (required when building on an Apple Silicon Mac):
 
 ```bash
-pytest -q
+docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline:sentiment --push .
 ```
 
-Expected output should include:
+## Deploy to Kubernetes (RKE2 on FABRIC)
 
-- `2 passed`
+Run on the control-plane node.
 
-### Notes
+1. Install a default StorageClass (new clusters have none):
 
-- `pytest.ini` is included so tests can import the `app` package cleanly.
-- A warning from `TestClient`/`httpx` may appear; this does not block Milestone 1 functionality.
+```bash
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.30/deploy/local-path-storage.yaml
+kubectl patch storageclass local-path -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+```
+
+2. Create the database secret. Choose your own values; nothing is stored in the repo.
+
+```bash
+read -p "Database user: " PGUSER
+read -s -p "Database password: " PGPASS; echo
+read -p "Database name: " PGDB
+kubectl create secret generic postgres-secret \
+  --from-literal=POSTGRES_USER="$PGUSER" \
+  --from-literal=POSTGRES_PASSWORD="$PGPASS" \
+  --from-literal=POSTGRES_DB="$PGDB"
+```
+
+3. Deploy and check:
+
+```bash
+kubectl apply -f k8s/
+kubectl get pods
+```
+
+Expected: `postgres`, `gateway`, `preprocessing` and `storage` at `1/1`, and three `analysis` pods at `2/2`. The services may restart once or twice while PostgreSQL starts.
+
+## Demonstrations
+
+Send a request through the gateway:
+
+```bash
+kubectl exec deploy/gateway -- python -c "import urllib.request,json; r=urllib.request.Request('http://127.0.0.1:8000/analyze', data=json.dumps({'text':'I love this great project.'}).encode(), headers={'Content-Type':'application/json'}); print(urllib.request.urlopen(r).read().decode())"
+```
+
+- **Sidecar logging:** `kubectl logs -l app=analysis -c log-sidecar --tail=5 --prefix`
+- **Load balancing:** send several requests, then run the log command above. Lines come from different analysis pods.
+- **Self-healing:** `kubectl delete pod <analysis-pod-name>`, then `kubectl get pods -l app=analysis`. A replacement appears.
+- **Scaling:** `kubectl scale deployment/analysis --replicas=5`, then back to `3`.
+- **Persistence:** analyze text, run `kubectl rollout restart deployment/postgres`, then query `analysis_results`. The rows remain.
+
+```bash
+kubectl exec deploy/postgres -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, word_count, sentiment FROM analysis_results;"'
+```
+
+## Troubleshooting notes
+
+- Kubernetes injects `POSTGRES_PORT=tcp://...` for the `postgres` Service, which broke the app's port setting. The manifests set `enableServiceLinks: false`.
+- A new slice had no StorageClass, so the database PVC stayed `Pending` until local-path was installed.
+- One slice had broken cross-node pod networking (pings between pods failed). Recreating the slice fixed it.
+
+## AI Use Disclosure
+
+I used AI tools during this project, as the course allows: GitHub Copilot Chat in VS Code and a GitHub Copilot coding agent.
+
+**What AI helped with**
+- Drafting the FastAPI services, text-analysis functions and pytest tests
+- Drafting the Kubernetes manifests and the Dockerfile
+- Suggesting `kubectl` commands and explaining errors while I debugged
+
+**What I did myself**
+- Designed the project and wrote the Deliverable 1 report
+- Created the Dockerfile in my repo, and built and pushed the `linux/amd64` images from my Apple Silicon Mac with `docker buildx`
+- Reserved the FABRIC slices and ran the RKE2 cluster
+- Deployed every component, ran each command, and verified the results on the cluster
+- Debugged the problems listed above
+- Decided on the PostgreSQL database (instructor feedback) and the four-service split
+- Reviewed, tested and committed the code, and I can explain how each part works
+
+AI-generated output was run and checked by me before I committed it.
