@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Analyzer</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:820px; margin:0 auto; padding:40px 20px; }
+  h1 { margin:0 0 4px; font-size:2rem; }
+  p.sub { margin:0 0 24px; color:var(--muted); }
+  .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:20px; }
+  textarea { width:100%; min-height:160px; padding:12px; border-radius:8px; border:1px solid #334155;
+             background:#0f172a; color:var(--text); font-size:1rem; resize:vertical; }
+  button { margin-top:12px; padding:10px 22px; border:0; border-radius:8px; background:var(--accent);
+           color:#0f172a; font-weight:600; font-size:1rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat { background:#0f172a; border-radius:10px; padding:14px; }
+  .stat .n { font-size:1.6rem; font-weight:700; color:var(--accent); }
+  .stat .l { color:var(--muted); font-size:.85rem; }
+  .bar { display:flex; align-items:center; gap:10px; margin:6px 0; }
+  .bar .w { width:100px; }
+  .bar .b { height:14px; background:var(--accent); border-radius:7px; }
+  .badge { display:inline-block; padding:4px 14px; border-radius:999px; font-weight:600; }
+  .positive { background:#166534; } .negative { background:#991b1b; } .neutral { background:#475569; }
+  #error { color:#fca5a5; margin-top:12px; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Document Analyzer</h1>
+  <p class="sub">Paste some text. It is cleaned, analyzed and saved by services running on Kubernetes.</p>
+
+  <div class="card">
+    <textarea id="text" placeholder="Type or paste text here..."></textarea>
+    <button id="go">Analyze</button>
+    <div id="error"></div>
+  </div>
+
+  <div id="result" class="card" hidden>
+    <div class="grid" id="stats"></div>
+    <h3>Most frequent words</h3>
+    <div id="words"></div>
+    <h3>Sentiment</h3>
+    <span id="sentiment" class="badge"></span>
+    <p class="sub" id="saved"></p>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function addStat(label, value) {
+  const box = document.createElement("div");
+  box.className = "stat";
+  const n = document.createElement("div");
+  n.className = "n";
+  n.textContent = value;
+  const l = document.createElement("div");
+  l.className = "l";
+  l.textContent = label;
+  box.append(n, l);
+  $("stats").appendChild(box);
+}
+
+function render(data) {
+  $("stats").replaceChildren();
+  addStat("Words", data.word_count);
+  addStat("Characters", data.character_count);
+  addStat("Sentences", data.sentence_count);
+  addStat("Unique words", data.unique_word_count);
+
+  $("words").replaceChildren();
+  const max = Math.max(1, ...data.top_words.map((w) => w[1]));
+  for (const [word, count] of data.top_words) {
+    const row = document.createElement("div");
+    row.className = "bar";
+    const w = document.createElement("span");
+    w.className = "w";
+    w.textContent = word;
+    const bar = document.createElement("div");
+    bar.className = "b";
+    bar.style.width = (count / max) * 300 + "px";
+    const c = document.createElement("span");
+    c.textContent = count;
+    row.append(w, bar, c);
+    $("words").appendChild(row);
+  }
+
+  $("sentiment").textContent = data.sentiment;
+  $("sentiment").className = "badge " + data.sentiment;
+  $("saved").textContent = "Saved to the database as result #" + data.id;
+  $("result").hidden = false;
+}
+
+$("go").addEventListener("click", async () => {
+  $("error").textContent = "";
+  const text = $("text").value;
+  if (!text.trim()) { $("error").textContent = "Please enter some text."; return; }
+  $("go").disabled = true;
+  try {
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) throw new Error("The service returned status " + res.status);
+    render(await res.json());
+  } catch (err) {
+    $("error").textContent = "Something went wrong: " + err.message;
+  } finally {
+    $("go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

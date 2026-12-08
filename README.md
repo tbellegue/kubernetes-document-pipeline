@@ -20,13 +20,14 @@ The project demonstrates cloud-native concepts including:
 ## Architecture
 
 ```
-client -> gateway -> preprocessing
+browser -> frontend (nginx) -> gateway -> preprocessing
                   -> analysis (3 replicas, each with a log sidecar)
                   -> storage -> PostgreSQL (PersistentVolumeClaim)
 ```
 
 | Component | Kubernetes resources | Purpose |
 |---|---|---|
+| `frontend` | Deployment, NodePort Service | nginx serves the web page and forwards `/api/` to the gateway. |
 | `gateway` | Deployment, ClusterIP Service | Entry point. `POST /analyze` calls the other services in order. |
 | `preprocessing` | Deployment, ClusterIP Service | Normalizes whitespace in submitted text. |
 | `analysis` | Deployment (3 replicas), ClusterIP Service | Word, character, sentence and unique-word counts, top words, and sentiment. Each pod has a `log-sidecar` (busybox) container that streams the shared log file. |
@@ -44,6 +45,7 @@ Design change from Deliverable 1: results are stored in a separate PostgreSQL po
 - `app/storage.py`: PostgreSQL access
 - `app/services/`: gateway, preprocessing, analysis and storage services
 - `app/main.py`: original single-app version, kept for local development
+- `frontend/`: web page, nginx config and Dockerfile
 - `k8s/`: Kubernetes manifests
 - `tests/`: pytest tests
 - `Dockerfile`: container image
@@ -79,6 +81,12 @@ The cluster nodes are x86, so build for `linux/amd64` (required when building on
 docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline:sentiment --push .
 ```
 
+The web front end has its own image:
+
+```bash
+docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline-frontend:v1 --push frontend
+```
+
 ## Deploy to Kubernetes (RKE2 on FABRIC)
 
 Run on the control-plane node.
@@ -112,6 +120,8 @@ kubectl get pods
 Expected: `postgres`, `gateway`, `preprocessing` and `storage` at `1/1`, and three `analysis` pods at `2/2`. The services may restart once or twice while PostgreSQL starts.
 
 ## Demonstrations
+
+Open the web page from your Mac with an SSH tunnel to the control-plane node (`ssh -L 8080:localhost:30080 <your FABRIC ssh options> ubuntu@<node1>`), then visit http://localhost:8080.
 
 Send a request through the gateway:
 
