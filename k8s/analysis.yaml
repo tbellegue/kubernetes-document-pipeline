@@ -1,0 +1,77 @@
+# Analysis service: computes text statistics. Runs 3 replicas. Each pod has a
+# sidecar that prints the analysis log written to a shared volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analysis
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: analysis
+  template:
+    metadata:
+      labels:
+        app: analysis
+    spec:
+      enableServiceLinks: false
+      volumes:
+        - name: logs
+          emptyDir: {}
+      containers:
+        - name: analysis
+          image: tbellegue/document-pipeline:pipeline
+          command: ["uvicorn", "app.services.analysis:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: LOG_FILE
+              value: /var/log/analysis/analysis.log
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/analysis
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+        # Sidecar: streams the shared log file so `kubectl logs -c log-sidecar` works.
+        - name: log-sidecar
+          image: busybox:1.36
+          command: ["sh", "-c", "touch /var/log/analysis/analysis.log; tail -n+1 -F /var/log/analysis/analysis.log"]
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/analysis
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analysis
+spec:
+  type: ClusterIP
+  selector:
+    app: analysis
+  ports:
+    - port: 8000
+      targetPort: 8000

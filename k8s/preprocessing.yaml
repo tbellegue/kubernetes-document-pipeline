@@ -1,0 +1,53 @@
+# Preprocessing service: cleans up whitespace in submitted text.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: preprocessing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: preprocessing
+  template:
+    metadata:
+      labels:
+        app: preprocessing
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: preprocessing
+          image: tbellegue/document-pipeline:pipeline
+          command: ["uvicorn", "app.services.preprocessing:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: preprocessing
+spec:
+  type: ClusterIP
+  selector:
+    app: preprocessing
+  ports:
+    - port: 8000
+      targetPort: 8000

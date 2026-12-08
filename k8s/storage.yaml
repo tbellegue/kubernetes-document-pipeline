@@ -1,25 +1,24 @@
-# Runs the FastAPI document pipeline app. Database settings come from the
-# "postgres-secret" Secret and the "postgres" Service.
+# Storage service: saves analysis results in the separate PostgreSQL pod.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: document-pipeline
+  name: storage
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: document-pipeline
+      app: storage
   template:
     metadata:
       labels:
-        app: document-pipeline
+        app: storage
     spec:
-      # Stops Kubernetes from adding POSTGRES_PORT=tcp://... variables for the
-      # "postgres" Service, which would override the port setting below.
+      # Avoids injected POSTGRES_PORT=tcp://... variables from the postgres Service.
       enableServiceLinks: false
       containers:
-        - name: document-pipeline
-          image: tbellegue/document-pipeline:db
+        - name: storage
+          image: tbellegue/document-pipeline:pipeline
+          command: ["uvicorn", "app.services.storage_service:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - containerPort: 8000
           env:
@@ -42,8 +41,6 @@ spec:
                 secretKeyRef:
                   name: postgres-secret
                   key: POSTGRES_DB
-          # Kubernetes sends traffic only to pods that pass the readiness check.
-          # It restarts a pod that fails the liveness check.
           readinessProbe:
             httpGet:
               path: /health
@@ -56,8 +53,6 @@ spec:
               port: 8000
             initialDelaySeconds: 15
             periodSeconds: 20
-          # requests: the amount reserved for scheduling. limits: the maximum
-          # the container may use.
           resources:
             requests:
               cpu: 100m
@@ -69,11 +64,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: document-pipeline
+  name: storage
 spec:
   type: ClusterIP
   selector:
-    app: document-pipeline
+    app: storage
   ports:
     - port: 8000
       targetPort: 8000

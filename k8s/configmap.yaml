@@ -1,0 +1,10 @@
+# Service addresses used by the gateway. Kubernetes DNS resolves each name to
+# the matching Service.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pipeline-config
+data:
+  PREPROCESSING_URL: http://preprocessing:8000
+  ANALYSIS_URL: http://analysis:8000
+  STORAGE_URL: http://storage:8000
