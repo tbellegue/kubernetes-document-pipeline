@@ -121,7 +121,27 @@ Expected: `postgres`, `gateway`, `preprocessing` and `storage` at `1/1`, and thr
 
 ## Demonstrations
 
-Open the web page from your Mac with an SSH tunnel to the control-plane node (`ssh -L 8080:localhost:30080 <your FABRIC ssh options> ubuntu@<node1>`), then visit http://localhost:8080.
+### Viewing the web page
+
+The frontend is a NodePort (30080) on the cluster, which is only reachable through FABRIC's bastion host, so I use an SSH tunnel from my Mac:
+
+1. In FABRIC JupyterLab, download `~/work/fabric_config/fabric_ssh_tunnel_tools.tgz` to the Mac. It contains private keys, so it is never committed to this repo.
+2. On the Mac, unpack it and restrict key permissions:
+
+   ```bash
+   cd ~/Downloads && tar -xzf fabric_ssh_tunnel_tools.tgz
+   cd fabric_ssh_tunnel_tools
+   chmod 600 fabric-bastion-key slice_key
+   ```
+
+3. Get node1's management IP in the slice notebook with `slice.get_node("node1").get_management_ip()`.
+4. Open the tunnel (run from inside that folder, because `ssh_config` uses relative key paths) and leave it running:
+
+   ```bash
+   ssh -F ssh_config -i slice_key -L 8080:localhost:30080 ubuntu@<node1-management-ip>
+   ```
+
+5. Visit http://localhost:8080 in the Mac browser.
 
 Send a request through the gateway:
 
