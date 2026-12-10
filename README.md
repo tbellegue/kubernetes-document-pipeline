@@ -52,7 +52,7 @@ Design change from Deliverable 1: results are stored in a separate PostgreSQL po
 
 ## Documentation
 
-The technical reports are included in this repository: the Project Deliverable 1 PDF and the final technical report (`CSC578 Final Technical Report - Bellegue.pdf`).
+The technical reports are included in this repository: the Project Deliverable 1 PDF and the final technical report (`CSC581 Final Technical Report - Bellegue.pdf`).
 
 ## Run locally
 
