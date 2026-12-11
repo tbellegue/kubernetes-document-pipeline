@@ -160,6 +160,22 @@ kubectl exec deploy/gateway -- python -c "import urllib.request,json; r=urllib.r
 kubectl exec deploy/postgres -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, word_count, sentiment FROM analysis_results;"'
 ```
 
+## Backup and restore
+
+The database lives on a node-local volume, so it survives pod restarts but not the loss of a FABRIC slice (slices expire). Before a slice expires, on node1:
+
+```bash
+./scripts/backup.sh > backup.sql
+```
+
+Copy `backup.sql` off the slice (for example `scp` through the bastion). On a new slice, after deploying with `kubectl apply -f k8s/` and the storage pod is running:
+
+```bash
+./scripts/restore.sh < backup.sql
+```
+
+Dumps are git-ignored because they contain stored results.
+
 ## Troubleshooting notes
 
 - Kubernetes injects `POSTGRES_PORT=tcp://...` for the `postgres` Service, which broke the app's port setting. The manifests set `enableServiceLinks: false`.
