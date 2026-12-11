@@ -28,10 +28,10 @@ browser -> frontend (nginx) -> gateway -> preprocessing
 | Component | Kubernetes resources | Purpose |
 |---|---|---|
 | `frontend` | Deployment, NodePort Service | nginx serves the web page and forwards `/api/` to the gateway. |
-| `gateway` | Deployment, ClusterIP Service | Entry point. `POST /analyze` calls the other services in order. |
+| `gateway` | Deployment, ClusterIP Service | Entry point. `POST /analyze` calls the other services in order; `GET /results` and `GET /results/{id}` read saved results. |
 | `preprocessing` | Deployment, ClusterIP Service | Normalizes whitespace in submitted text. |
 | `analysis` | Deployment (3 replicas), ClusterIP Service | Word, character, sentence and unique-word counts, top words, and sentiment. Each pod has a `log-sidecar` (busybox) container that streams the shared log file. |
-| `storage` | Deployment, ClusterIP Service | Saves each result in PostgreSQL. |
+| `storage` | Deployment, ClusterIP Service | Saves each result in PostgreSQL and reads results back by id or as a recent list. |
 | `postgres` | Deployment, ClusterIP Service, PVC | Separate database pod. Credentials come from the `postgres-secret` Secret. |
 | `pipeline-config` | ConfigMap | Service URLs used by the gateway. |
 
@@ -78,13 +78,13 @@ Swagger docs are at http://127.0.0.1:8000/docs. A `TestClient` deprecation warni
 The cluster nodes are x86, so build for `linux/amd64` (required when building on an Apple Silicon Mac):
 
 ```bash
-docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline:sentiment --push .
+docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline:retrieval --push .
 ```
 
 The web front end has its own image:
 
 ```bash
-docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline-frontend:v1 --push frontend
+docker buildx build --platform linux/amd64 -t tbellegue/document-pipeline-frontend:v2 --push frontend
 ```
 
 ## Deploy to Kubernetes (RKE2 on FABRIC)
@@ -153,6 +153,7 @@ kubectl exec deploy/gateway -- python -c "import urllib.request,json; r=urllib.r
 - **Load balancing:** send several requests, then run the log command above. Lines come from different analysis pods.
 - **Self-healing:** `kubectl delete pod <analysis-pod-name>`, then `kubectl get pods -l app=analysis`. A replacement appears.
 - **Scaling:** `kubectl scale deployment/analysis --replicas=5`, then back to `3`.
+- **Retrieval:** `curl localhost:30080/api/results/1` returns one saved result (404 if missing); `curl localhost:30080/api/results?limit=5` lists the newest. The web page shows the same list under "Recent results".
 - **Persistence:** analyze text, run `kubectl rollout restart deployment/postgres`, then query `analysis_results`. The rows remain.
 
 ```bash

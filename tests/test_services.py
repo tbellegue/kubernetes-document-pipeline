@@ -55,3 +55,27 @@ def test_gateway_returns_502_when_upstream_fails():
     with pytest.raises(HTTPException) as exc:
         gateway.call(DownClient(), "http://analysis:8000/analyze", {})
     assert exc.value.status_code == 502
+
+
+def test_storage_get_result_and_404(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(storage_service, "init_db", lambda: None)
+    monkeypatch.setattr(storage_service, "get_result",
+                        lambda i: {"id": i} if i == 1 else None)
+    monkeypatch.setattr(storage_service, "list_results", lambda limit: [{"id": 1}])
+    with TestClient(storage_service.app) as client:
+        assert client.get("/results/1").json() == {"id": 1}
+        assert client.get("/results/2").status_code == 404
+        assert client.get("/results").json() == [{"id": 1}]
+        assert client.get("/results?limit=0").status_code == 422
+
+
+def test_gateway_passes_through_retrieval_and_404(monkeypatch: pytest.MonkeyPatch):
+    def fake_get(self, url, params=None):
+        status = 404 if url.endswith("/results/2") else 200
+        return httpx.Response(status, json={"id": 1}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
+    client = TestClient(gateway.app)
+    assert client.get("/results/1").json() == {"id": 1}
+    assert client.get("/results/2").status_code == 404
+    assert client.get("/results").json() == {"id": 1}

@@ -16,7 +16,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: frontend
-          image: tbellegue/document-pipeline-frontend:v1
+          image: tbellegue/document-pipeline-frontend:v2
           ports:
             - containerPort: 80
           readinessProbe:

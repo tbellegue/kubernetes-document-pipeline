@@ -27,6 +27,11 @@
   .badge { display:inline-block; padding:4px 14px; border-radius:999px; font-weight:600; }
   .positive { background:#166534; } .negative { background:#991b1b; } .neutral { background:#475569; }
   #error { color:#fca5a5; margin-top:12px; }
+  .recent { display:flex; gap:12px; align-items:center; width:100%; text-align:left; margin:6px 0;
+            padding:8px 12px; background:#0f172a; color:var(--text); font-weight:400; font-size:.9rem; }
+  .recent:hover { outline:1px solid var(--accent); }
+  .recent .id { color:var(--accent); font-weight:700; min-width:44px; }
+  .recent .when { color:var(--muted); margin-left:auto; }
   [hidden] { display:none; }
 </style>
 </head>
@@ -48,6 +53,11 @@
     <h3>Sentiment</h3>
     <span id="sentiment" class="badge"></span>
     <p class="sub" id="saved"></p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Recent results (from PostgreSQL)</h3>
+    <div id="recent"><span class="sub">Loading...</span></div>
   </div>
 </main>
 
@@ -93,8 +103,38 @@ function render(data) {
 
   $("sentiment").textContent = data.sentiment;
   $("sentiment").className = "badge " + data.sentiment;
-  $("saved").textContent = "Saved to the database as result #" + data.id;
+  $("saved").textContent = "Result #" + data.id + " in the database";
   $("result").hidden = false;
+}
+
+async function loadRecent() {
+  try {
+    const res = await fetch("/api/results?limit=10");
+    if (!res.ok) throw new Error("status " + res.status);
+    const rows = await res.json();
+    $("recent").replaceChildren();
+    if (!rows.length) { $("recent").textContent = "No results yet."; return; }
+    for (const r of rows) {
+      const b = document.createElement("button");
+      b.className = "recent";
+      const id = document.createElement("span");
+      id.className = "id";
+      id.textContent = "#" + r.id;
+      const info = document.createElement("span");
+      info.textContent = r.word_count + " words, " + r.sentiment;
+      const when = document.createElement("span");
+      when.className = "when";
+      when.textContent = new Date(r.created_at + "Z").toLocaleString();
+      b.append(id, info, when);
+      b.addEventListener("click", async () => {
+        const one = await fetch("/api/results/" + r.id);
+        if (one.ok) render(await one.json());
+      });
+      $("recent").appendChild(b);
+    }
+  } catch (err) {
+    $("recent").textContent = "Could not load results: " + err.message;
+  }
 }
 
 $("go").addEventListener("click", async () => {
@@ -110,12 +150,14 @@ $("go").addEventListener("click", async () => {
     });
     if (!res.ok) throw new Error("The service returned status " + res.status);
     render(await res.json());
+    loadRecent();
   } catch (err) {
     $("error").textContent = "Something went wrong: " + err.message;
   } finally {
     $("go").disabled = false;
   }
 });
+loadRecent();
 </script>
 </body>
 </html>

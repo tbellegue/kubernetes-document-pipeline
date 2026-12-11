@@ -75,3 +75,40 @@ def save_result(result: dict[str, Any]) -> int:
             ),
         ).fetchone()
     return row[0]
+
+
+SELECT_COLUMNS = """
+SELECT id, created_at, word_count, character_count, sentence_count,
+       unique_word_count, top_words, sentiment
+FROM analysis_results
+"""
+
+
+def _row_to_dict(row: tuple) -> dict[str, Any]:
+    """Convert a database row into the same shape the analysis service returns."""
+    return {
+        "id": row[0],
+        "created_at": row[1].isoformat(),
+        "word_count": row[2],
+        "character_count": row[3],
+        "sentence_count": row[4],
+        "unique_word_count": row[5],
+        "top_words": json.loads(row[6]),
+        "sentiment": row[7],
+    }
+
+
+def get_result(result_id: int) -> dict[str, Any] | None:
+    """Return the stored result with this id, or None if it does not exist."""
+    with get_connection() as conn:
+        row = conn.execute(SELECT_COLUMNS + "WHERE id = %s", (result_id,)).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_results(limit: int = 10) -> list[dict[str, Any]]:
+    """Return the most recent results, newest first."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            SELECT_COLUMNS + "ORDER BY id DESC LIMIT %s", (limit,)
+        ).fetchall()
+    return [_row_to_dict(row) for row in rows]

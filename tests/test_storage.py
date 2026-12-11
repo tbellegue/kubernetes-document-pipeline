@@ -75,3 +75,45 @@ def test_save_result_inserts_row_and_returns_id(monkeypatch: pytest.MonkeyPatch)
     sql, params = conn.execute.call_args.args
     assert "INSERT INTO analysis_results" in sql
     assert params == (3, 11, 1, 2, '[["hi", 2], ["there", 1]]', "neutral")
+
+
+def _row(result_id: int = 3):
+    from datetime import datetime
+
+    return (result_id, datetime(2026, 12, 1, 9, 30), 3, 11, 1, 2, '[["hi", 2]]', "positive")
+
+
+def _conn_returning(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    monkeypatch.setattr(storage, "get_connection", lambda: conn)
+    return conn
+
+
+def test_get_result_returns_dict_with_parsed_top_words(monkeypatch: pytest.MonkeyPatch):
+    conn = _conn_returning(monkeypatch)
+    conn.execute.return_value.fetchone.return_value = _row()
+
+    result = storage.get_result(3)
+
+    assert result["top_words"] == [["hi", 2]]
+    assert result["sentiment"] == "positive"
+    assert result["created_at"] == "2026-12-01T09:30:00"
+
+
+def test_get_result_returns_none_when_missing(monkeypatch: pytest.MonkeyPatch):
+    conn = _conn_returning(monkeypatch)
+    conn.execute.return_value.fetchone.return_value = None
+
+    assert storage.get_result(99) is None
+
+
+def test_list_results_queries_newest_first(monkeypatch: pytest.MonkeyPatch):
+    conn = _conn_returning(monkeypatch)
+    conn.execute.return_value.fetchall.return_value = [_row(2), _row(1)]
+
+    results = storage.list_results(5)
+
+    assert [r["id"] for r in results] == [2, 1]
+    sql, params = conn.execute.call_args.args
+    assert "ORDER BY id DESC" in sql and params == (5,)

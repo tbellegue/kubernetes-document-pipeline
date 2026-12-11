@@ -17,7 +17,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: storage
-          image: tbellegue/document-pipeline:sentiment
+          image: tbellegue/document-pipeline:retrieval
           command: ["uvicorn", "app.services.storage_service:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - containerPort: 8000
